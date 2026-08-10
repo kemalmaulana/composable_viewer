@@ -3,16 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Flutter Viewer — live Flutter preview</title>
+  <title>Composable Viewer — Flutter / Compose / SwiftUI preview</title>
 
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header>
-    <span class="logo">Flutter Viewer</span>
-    <span class="tagline">live UI preview — like Compose Preview, in the browser</span>
+    <span class="logo">Composable Viewer</span>
+    <span class="tagline">one UI, three frameworks — in the browser</span>
+    <nav class="tabs">
+      <button class="tab active" data-tab="flutter">Flutter</button>
+      <button class="tab" data-tab="compose">Compose</button>
+      <button class="tab" data-tab="swiftui">SwiftUI</button>
+    </nav>
     <span class="spacer"></span>
-    <span class="hint">⌘/Ctrl+S — save &amp; update preview · Ctrl+Space — suggestions</span>
+    <span class="hint">⌘/Ctrl+S — save &amp; update preview · Ctrl+Space — suggestions (Dart)</span>
     <button id="run" title="Compile and run (Cmd/Ctrl+S)">▶ Run</button>
   </header>
 
@@ -26,12 +31,23 @@
              accepts postMessage from its parent when its origin is 'null'. -->
         <iframe id="preview" sandbox="allow-scripts" src="frame/index.html"
                 title="Flutter preview"></iframe>
+        <!-- Approximation preview for the Compose / SwiftUI tabs: renders the
+             translated UI tree to plain DOM. Not a real runtime. -->
+        <div id="approx" hidden>
+          <div class="approx-badge">APPROXIMATION — visual sketch, not a real runtime</div>
+          <div class="approx-body" id="approx-body"></div>
+        </div>
       </div>
       <div class="console" id="console">Compiling happens via the DartPad backend (stable.api.dartpad.dev) — the preview runs locally in the sandboxed frame.</div>
     </section>
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
-  <script src="app.js?v=7"></script>
+  <script src="js/ir.js?v=1"></script>
+  <script src="js/dart.js?v=1"></script>
+  <script src="js/compose.js?v=1"></script>
+  <script src="js/swiftui.js?v=1"></script>
+  <script src="js/approx.js?v=1"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

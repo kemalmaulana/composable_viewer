@@ -453,6 +453,90 @@ function toCompletionKind(s, K) {
 // request for a newer cursor position.
 let completionSeq = 0;
 
+// ---------------------------------------------------------------------------
+// Tabs: one Monaco model per framework, translation via the shared IR.
+//
+// flutter -> real preview (DartPad compile pipeline below)
+// compose / swiftui -> approximation renderer (js/approx.js)
+//
+// Smart auto sync: switching tabs translates the source you left into the
+// tab you enter — silently if that tab is untouched since its last
+// generated version, after a confirm() if you edited it by hand.
+// ---------------------------------------------------------------------------
+
+const TABS = {
+  flutter: {
+    label: 'Flutter', language: 'dart', preview: 'flutter',
+    parse: parseDart, emit: emitDart,
+  },
+  compose: {
+    label: 'Compose', language: 'kotlin', preview: 'approx', skin: 'compose',
+    parse: parseCompose, emit: emitCompose,
+  },
+  swiftui: {
+    label: 'SwiftUI', language: 'swift', preview: 'approx', skin: 'swiftui',
+    parse: parseSwiftUI, emit: emitSwiftUI,
+  },
+};
+let activeTab = 'flutter';
+
+function updateTabBar() {
+  document.querySelectorAll('.tab').forEach((b) => {
+    const id = b.dataset.tab;
+    b.classList.toggle('active', id === activeTab);
+    const t = TABS[id];
+    const dirty = t.generated && t.model && t.model.getValue() !== t.generated;
+    b.classList.toggle('dirty', !!dirty);
+  });
+}
+
+// Translate from's editor content into to's model, honoring the smart-auto
+// overwrite rules. Returns true if to's model now holds a fresh translation.
+function syncTab(fromId, toId) {
+  const from = TABS[fromId];
+  const to = TABS[toId];
+  const current = to.model.getValue();
+  const untouched = current.trim() === '' || current === to.generated;
+  if (!untouched) {
+    const ok = confirm(
+      to.label + ' has manual edits. Overwrite with a fresh translation from ' + from.label + '?'
+    );
+    if (!ok) return false;
+  }
+  let screen;
+  try {
+    screen = from.parse(from.model.getValue());
+  } catch (err) {
+    log('Cannot translate ' + from.label + ' → ' + to.label + ': ' + err.message, 'error');
+    return false;
+  }
+  const code = to.emit(screen);
+  to.model.setValue(code);
+  to.generated = code;
+  return true;
+}
+
+function switchTab(id) {
+  if (id === activeTab || !editor) return;
+  const from = TABS[activeTab];
+  from.viewState = editor.saveViewState();
+  syncTab(activeTab, id);
+  activeTab = id;
+  const to = TABS[id];
+  editor.setModel(to.model);
+  if (to.viewState) editor.restoreViewState(to.viewState);
+  editor.focus();
+  updateTabBar();
+  routePreview();
+  if (to.preview === 'approx') runApprox();
+}
+
+function routePreview() {
+  const isFlutter = TABS[activeTab].preview === 'flutter';
+  previewFrame.hidden = !isFlutter;
+  approxEl.hidden = isFlutter;
+}
+
 let editor = null;
 
 require(['vs/editor/editor.main'], () => {
@@ -602,9 +686,21 @@ require(['vs/editor/editor.main'], () => {
     },
   });
 
+  // One model per tab; Flutter starts with the sample, the others start
+  // empty and get their first translation on first switch.
+  for (const [id, tab] of Object.entries(TABS)) {
+    tab.model = monaco.editor.createModel(
+      id === 'flutter' ? DEFAULT_SOURCE : '',
+      tab.language
+    );
+    // Flutter's sample is its canonical generated state; other tabs start
+    // empty and get their first translation on first switch.
+    tab.generated = id === 'flutter' ? DEFAULT_SOURCE : '';
+    tab.viewState = null;
+  }
+
   editor = monaco.editor.create(document.getElementById('editor'), {
-    value: DEFAULT_SOURCE,
-    language: 'dart',
+    model: TABS.flutter.model,
     theme: 'vs-dark',
     fontSize: 14,
     fontFamily:
@@ -636,11 +732,19 @@ require(['vs/editor/editor.main'], () => {
 
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, run);
 
+  editor.onDidChangeModelContent(updateTabBar);
+
+  document.querySelectorAll('.tab').forEach((b) => {
+    b.addEventListener('click', () => switchTab(b.dataset.tab));
+  });
+
   // Initial render once everything is up — after that, only Save re-runs.
   run();
 });
 
 const previewFrame = document.getElementById('preview');
+const approxEl = document.getElementById('approx');
+const approxBody = document.getElementById('approx-body');
 const consoleEl = document.getElementById('console');
 const runButton = document.getElementById('run');
 
@@ -707,7 +811,25 @@ fetch(VERSION_URL)
 
 let running = false;
 
-async function run() {
+// Run dispatches per tab: Flutter compiles for real; Compose/SwiftUI render
+// the approximation from the current editor content.
+function run() {
+  if (TABS[activeTab].preview === 'flutter') runFlutter();
+  else runApprox();
+}
+
+function runApprox() {
+  const tab = TABS[activeTab];
+  try {
+    const screen = tab.parse(tab.model.getValue());
+    renderApprox(approxBody, screen, tab.skin);
+    log('Approximation rendered from ' + tab.label + ' code — not a real runtime.', 'ok');
+  } catch (err) {
+    log(tab.label + ' parse failed: ' + err.message, 'error');
+  }
+}
+
+async function runFlutter() {
   if (running || !editor) return;
   running = true;
   runButton.disabled = true;
