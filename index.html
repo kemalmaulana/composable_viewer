@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flutter Viewer — live Flutter preview</title>
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <span class="logo">Flutter Viewer</span>
+    <span class="tagline">live UI preview — like Compose Preview, in the browser</span>
+    <span class="spacer"></span>
+    <span class="hint">⌘/Ctrl+S — save &amp; update preview · Ctrl+Space — suggestions</span>
+    <button id="run" title="Compile and run (Cmd/Ctrl+S)">▶ Run</button>
+  </header>
+
+  <main>
+    <section class="editor-pane">
+      <div id="editor"></div>
+    </section>
+    <section class="preview-pane">
+      <div class="preview-frame-wrap">
+        <!-- Sandboxed (no allow-same-origin) on purpose: DartPad's frame only
+             accepts postMessage from its parent when its origin is 'null'. -->
+        <iframe id="preview" sandbox="allow-scripts" src="frame/index.html"
+                title="Flutter preview"></iframe>
+      </div>
+      <div class="console" id="console">Compiling happens via the DartPad backend (stable.api.dartpad.dev) — the preview runs locally in the sandboxed frame.</div>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
+  <script src="app.js?v=7"></script>
+</body>
+</html>
